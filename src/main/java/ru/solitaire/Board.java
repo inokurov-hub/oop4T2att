@@ -93,6 +93,21 @@ final class Board {
                 + (source == null ? "" : reveal(source));
     }
 
+    boolean hasTableauTransfer() {
+        for (Column source : columns) {
+            for (int i = source.cards.size() - 1; i >= source.hidden; i--) {
+                Card base = source.cards.get(i);
+                if (i + 1 < source.cards.size() && !follows(base, source.cards.get(i + 1))) break;
+                for (Column target : columns) {
+                    if (target != source && !(i == 0 && target.cards.isEmpty()) && accepts(target, base)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     boolean acceptsHome(Card card) {
         return card.rank() == homes.get(card.suit().ordinal()).size() + 1;
     }

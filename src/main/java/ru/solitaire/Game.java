@@ -2,7 +2,10 @@ package ru.solitaire;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import java.util.List;
 
 /** Игровая модель «Косынки». */
@@ -11,6 +14,12 @@ public final class Game {
     private final Deque<Change> undo = new ArrayDeque<>();
     private final Deque<Change> redo = new ArrayDeque<>();
     private final List<String> events = new ArrayList<>();
+
+    private static final Comparator<HomeCandidate> HOME_ORDER = Comparator
+            .comparingInt((HomeCandidate item) -> item.card().rank())
+            .thenComparing(item -> item.card().suit());
+
+    private record HomeCandidate(int from, Card card) {}
 
     private record Change(Board before, Board after, String description) {}
 
@@ -80,6 +89,47 @@ public final class Game {
     /** {@return неизменяемую копию журнала с начала партии} */
     public List<String> events() {
         return List.copyOf(events);
+    }
+
+    /**
+     * Собирает доступные карты в дома по возрастанию ранга и масти.
+     * Каждый перенос записывается в историю отдельно.
+     * @return количество перенесённых карт
+     */
+    public int autoCollect() {
+        int count = 0;
+        var next = homeCandidates().min(HOME_ORDER);
+        while (next.isPresent()) {
+            HomeCandidate item = next.get();
+            play(Move.toHome(item.from(), item.card().suit()));
+            count++;
+            next = homeCandidates().min(HOME_ORDER);
+        }
+        return count;
+    }
+
+    /**
+     * Проверяет победу или локальный тупик за полный круг колоды.
+     * Перестановка столбца целиком на пустое место не считается продвижением.
+     * @return состояние партии
+     */
+    public Status status() {
+        if (board.homes.stream().allMatch(home -> home.size() == 13)) {
+            return Status.WON;
+        }
+        return homeCandidates().findAny().isPresent() || board.hasTableauTransfer()
+                || Stream.concat(board.stock.stream(), board.waste.stream()).anyMatch(this::canUseFromStock)
+                ? Status.IN_PROGRESS : Status.DEAD_END;
+    }
+
+    private Stream<HomeCandidate> homeCandidates() {
+        return IntStream.range(-1, Board.COLUMNS).mapToObj(index -> new HomeCandidate(index,
+                index == -1 ? board.waste.peek() : board.columns.get(index).top()))
+                .filter(item -> item.card() != null && board.acceptsHome(item.card()));
+    }
+
+    private boolean canUseFromStock(Card card) {
+        return board.acceptsHome(card) || board.columns.stream().anyMatch(column -> Board.accepts(column, card));
     }
 
     /** {@return верхнюю карту сброса либо null} */
