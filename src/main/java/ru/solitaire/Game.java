@@ -1,10 +1,18 @@
 package ru.solitaire;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 /** Игровая модель «Косынки». */
 public final class Game {
-    private final Board board;
+    private Board board;
+    private final Deque<Change> undo = new ArrayDeque<>();
+    private final Deque<Change> redo = new ArrayDeque<>();
+    private final List<String> events = new ArrayList<>();
+
+    private record Change(Board before, Board after, String description) {}
 
     /**
      * Создаёт новую партию со стандартной колодой из 52 карт.
@@ -40,7 +48,38 @@ public final class Game {
      * @throws InvalidMoveException если выполнить команду нельзя
      */
     public String play(Move move) {
-        return move.apply(board);
+        Board next = new Board(board);
+        String description = move.apply(next);
+        undo.push(new Change(board, next, description));
+        redo.clear();
+        board = next;
+        events.add(description);
+        return description;
+    }
+
+    /** {@return была ли отменена последняя команда} */
+    public boolean undo() {
+        if (undo.isEmpty()) return false;
+        Change change = undo.pop();
+        board = change.before();
+        redo.push(change);
+        events.add("Отмена: " + change.description());
+        return true;
+    }
+
+    /** {@return была ли повторена последняя отменённая команда} */
+    public boolean redo() {
+        if (redo.isEmpty()) return false;
+        Change change = redo.pop();
+        board = change.after();
+        undo.push(change);
+        events.add("Повтор: " + change.description());
+        return true;
+    }
+
+    /** {@return неизменяемую копию журнала с начала партии} */
+    public List<String> events() {
+        return List.copyOf(events);
     }
 
     /** {@return верхнюю карту сброса либо null} */
