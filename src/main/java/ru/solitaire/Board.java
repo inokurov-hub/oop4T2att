@@ -35,6 +35,13 @@ final class Board {
     }
 
 
+    Board(Board other) {
+        other.columns.forEach(column -> columns.add(new Column(column.cards, column.hidden)));
+        other.homes.forEach(home -> homes.add(new ArrayDeque<>(home)));
+        stock.addAll(other.stock);
+        waste.addAll(other.waste);
+    }
+
     String draw() {
         if (!stock.isEmpty()) {
             Card card = stock.pop();
