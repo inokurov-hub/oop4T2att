@@ -33,6 +33,30 @@ public final class Game {
         return List.copyOf(pile.cards.subList(pile.hidden, pile.cards.size()));
     }
 
+    /**
+     * Выполняет команду по правилам текущей позиции.
+     * @param move выполняемая команда
+     * @return описание хода
+     * @throws InvalidMoveException если выполнить команду нельзя
+     */
+    public String play(Move move) {
+        return move.apply(board);
+    }
+
+    /** {@return верхнюю карту сброса либо null} */
+    public Card wasteTop() {
+        return board.waste.peek();
+    }
+
+    /**
+     * Возвращает число карт в заданном доме.
+     * @param suit масть дома
+     * @return количество карт от 0 до 13
+     */
+    public int homeSize(Card.Suit suit) {
+        return board.homes.get(suit.ordinal()).size();
+    }
+
     /** {@return количество карт в колоде} */
     public int stockSize() {
         return board.stock.size();
