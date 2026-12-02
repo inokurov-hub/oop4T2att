@@ -8,7 +8,11 @@ import java.util.Objects;
  * @param rank числовое достоинство от 1 (туз) до 13 (король)
  */
 public record Card(Suit suit, int rank) {
-    /** Проверяет масть и диапазон достоинства. */
+    /**
+     * Проверяет масть и диапазон достоинства.
+     * @param suit масть карты
+     * @param rank числовое достоинство
+     */
     public Card {
         Objects.requireNonNull(suit, "Масть");
         if (rank < 1 || rank > 13) {
