@@ -200,6 +200,110 @@ class SolitaireTest {
         assertEquals(0, captured.size());
     }
 
+    @Test
+    void gameReportsDeadEndWhenStockHasNoUsefulCards() {
+        Board board = emptyBoard();
+        board.stock.clear();
+        board.stock.push(new Card(Card.Suit.CLUBS, 5));
+        Game game = new Game(board);
+
+        assertEquals(Status.DEAD_END, game.status());
+        game.play(Move.draw());
+        game.play(Move.draw());
+        assertEquals(Status.DEAD_END, game.status());
+    }
+
+    @Test
+    void playableCardBuriedInWastePreventsDeadEnd() {
+        Board board = emptyBoard();
+        board.stock.clear();
+        board.waste.push(new Card(Card.Suit.HEARTS, 1));
+        board.waste.push(new Card(Card.Suit.CLUBS, 5));
+        Game game = new Game(board);
+
+        assertEquals(Status.IN_PROGRESS, game.status());
+        game.play(Move.draw());
+        game.play(Move.draw());
+        game.play(Move.toHome(-1, Card.Suit.HEARTS));
+        assertEquals(1, game.homeSize(Card.Suit.HEARTS));
+    }
+
+    @Test
+    void rejectsAceSentToWrongHome() {
+        Board board = emptyBoard();
+        Card ace = new Card(Card.Suit.HEARTS, 1);
+        board.waste.push(ace);
+        Game game = new Game(board);
+
+        assertThrows(InvalidMoveException.class, () -> game.play(Move.toHome(-1, Card.Suit.CLUBS)));
+        assertEquals(ace, game.wasteTop());
+        assertEquals(0, game.homeSize(Card.Suit.CLUBS));
+    }
+
+    @Test
+    void rejectsClosedRowEvenWhenSelectedCardWouldFit() {
+        Board board = emptyBoard();
+        var column = board.columns.get(0);
+        column.cards.addAll(List.of(new Card(Card.Suit.SPADES, 13), new Card(Card.Suit.HEARTS, 12)));
+        column.hidden = 1;
+        Game game = new Game(board);
+
+        assertThrows(InvalidMoveException.class, () -> game.play(Move.transfer(0, 2, 1)));
+        assertEquals(1, game.hiddenCount(0));
+        assertTrue(game.visibleCards(1).isEmpty());
+    }
+
+    @Test
+    void undoingRecycleRestoresWasteInOriginalOrder() {
+        Board board = emptyBoard();
+        board.stock.clear();
+        Card bottom = new Card(Card.Suit.HEARTS, 1);
+        Card top = new Card(Card.Suit.CLUBS, 1);
+        board.waste.push(bottom);
+        board.waste.push(top);
+        Game game = new Game(board);
+
+        game.play(Move.draw());
+        assertEquals(2, game.stockSize());
+        assertTrue(game.undo());
+        assertEquals(0, game.stockSize());
+        assertEquals(top, game.wasteTop());
+        game.play(Move.toHome(-1, Card.Suit.CLUBS));
+        assertEquals(bottom, game.wasteTop());
+    }
+
+    @Test
+    void undoingTransferHidesCardThatWasExposed() {
+        Board board = emptyBoard();
+        var column = board.columns.get(0);
+        Card hidden = new Card(Card.Suit.HEARTS, 4);
+        Card king = new Card(Card.Suit.SPADES, 13);
+        column.cards.addAll(List.of(hidden, king));
+        column.hidden = 1;
+        Game game = new Game(board);
+
+        game.play(Move.transfer(0, 1, 1));
+        assertEquals(List.of(hidden), game.visibleCards(0));
+        assertTrue(game.undo());
+        assertEquals(1, game.hiddenCount(0));
+        assertEquals(List.of(king), game.visibleCards(0));
+        assertTrue(game.visibleCards(1).isEmpty());
+    }
+
+    @Test
+    void undoRevertsOnlyLastTransferFromAutoCollect() {
+        Board board = emptyBoard();
+        board.columns.get(0).cards.add(new Card(Card.Suit.HEARTS, 1));
+        board.columns.get(1).cards.add(new Card(Card.Suit.CLUBS, 1));
+        Game game = new Game(board);
+
+        assertEquals(2, game.autoCollect());
+        assertTrue(game.undo());
+        assertEquals(1, game.homeSize(Card.Suit.HEARTS));
+        assertEquals(0, game.homeSize(Card.Suit.CLUBS));
+        assertEquals(List.of(new Card(Card.Suit.CLUBS, 1)), game.visibleCards(1));
+    }
+
     private static Move move(String token) {
         return switch (token.charAt(0)) {
             case 'd' -> Move.draw();

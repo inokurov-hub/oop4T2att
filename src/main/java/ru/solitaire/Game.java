@@ -31,6 +31,10 @@ public final class Game {
         board = new Board(seed);
     }
 
+    Game(Board initialBoard) {
+        board = new Board(initialBoard);
+    }
+
     /**
      * Возвращает число закрытых карт столбца.
      * @param column индекс столбца от 0 до 6
