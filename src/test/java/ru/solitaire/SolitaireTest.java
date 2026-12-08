@@ -16,7 +16,12 @@ import java.util.Scanner;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/** Проверки правил, истории ходов, консольного управления и полной партии. */
 class SolitaireTest {
+    /** Создаёт экземпляр набора проверок для запуска JUnit. */
+    SolitaireTest() {}
+
+    /** Выигрышная последовательность для раздачи с зерном 11. */
     private static final String VICTORY = """
             f64 f72 m412 m416 m512 f51 m622 d f02
             d d w4 d d d d w7 d
@@ -33,6 +38,10 @@ class SolitaireTest {
             f51 f62 f32 f34 f14 f42 f32 f43
             """;
 
+    /**
+     * Проверяет число открытых и закрытых карт после раздачи.
+     * @param column индекс проверяемого столбца
+     */
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2, 3, 4, 5, 6})
     void dealsOneOpenCardPerColumn(int column) {
@@ -42,12 +51,20 @@ class SolitaireTest {
         assertEquals(24, game.stockSize());
     }
 
+    /**
+     * Проверяет отклонение рангов за пределами стандартной колоды.
+     * @param rank недопустимое достоинство
+     */
     @ParameterizedTest
     @ValueSource(ints = {-5, 0, 14})
     void rejectsRanksOutsideStandardDeck(int rank) {
         assertThrows(IllegalArgumentException.class, () -> new Card(Card.Suit.HEARTS, rank));
     }
 
+    /**
+     * Проверяет первую карту пустого дома.
+     * @param suit проверяемая масть
+     */
     @ParameterizedTest
     @EnumSource(Card.Suit.class)
     void onlyAceStartsEmptyHome(Card.Suit suit) {
@@ -56,6 +73,7 @@ class SolitaireTest {
         assertFalse(board.acceptsHome(new Card(suit, 2)));
     }
 
+    /** Проверяет порядок раздачи при одинаковом зерне и уникальность 52 карт. */
     @Test
     void seededBoardContains52DistinctCardsInStableOrder() {
         Board first = new Board(11);
@@ -70,6 +88,7 @@ class SolitaireTest {
         assertEquals(52, new HashSet<>(deck).size());
     }
 
+    /** Проверяет порядок карт при втором проходе колоды. */
     @Test
     void drawCyclePreservesDeckOrder() {
         Game game = new Game(11);
@@ -88,6 +107,7 @@ class SolitaireTest {
         }
     }
 
+    /** Проверяет сохранение журнала и возможности повтора после ошибки. */
     @Test
     void invalidMoveLeavesBoardAndRedoUntouched() {
         Game game = new Game(11);
@@ -102,6 +122,7 @@ class SolitaireTest {
         assertEquals(drawn, game.wasteTop());
     }
 
+    /** Проверяет сброс истории повтора после нового хода. */
     @Test
     void newSuccessfulMoveClearsRedo() {
         Game game = new Game(11);
@@ -111,6 +132,7 @@ class SolitaireTest {
         assertFalse(game.redo());
     }
 
+    /** Проверяет перенос короля со стопкой и вскрытие карты под ним. */
     @Test
     void kingsAndAlternatingRunsCanMoveAndExposeHiddenCards() {
         Board board = emptyBoard();
@@ -128,6 +150,7 @@ class SolitaireTest {
         assertEquals(0, source.hidden);
     }
 
+    /** Проверяет разницу рангов и чередование цветов на столбце. */
     @Test
     void sameColorAndRankGapsAreIllegal() {
         var target = new Board.Column(List.of(new Card(Card.Suit.SPADES, 13)), 0);
@@ -136,6 +159,7 @@ class SolitaireTest {
         assertTrue(Board.accepts(target, new Card(Card.Suit.HEARTS, 12)));
     }
 
+    /** Проверяет, когда перенос короля в пустой столбец меняет положение. */
     @Test
     void shiftingWholeKingColumnDoesNotCountAsProgress() {
         Board board = emptyBoard();
@@ -146,6 +170,7 @@ class SolitaireTest {
         assertTrue(board.hasTableauTransfer());
     }
 
+    /** Проверяет первый выбранный дом, отмену и повтор при автосборе. */
     @Test
     void autoCollectUsesRankAndSuitOrderAndRemainsUndoable() {
         Game game = new Game(11);
@@ -155,6 +180,7 @@ class SolitaireTest {
         assertTrue(game.redo());
     }
 
+    /** Проверяет продолжение ввода и вывод журнала после ошибочных команд. */
     @Test
     void consoleRecoversFromErrorsAndPrintsJournal() {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -169,6 +195,7 @@ class SolitaireTest {
         assertTrue(text.contains("Повтор: Из колоды в сброс"));
     }
 
+    /** Разыгрывает партию до победы без вывода модели и проверяет отмену последнего хода. */
     @Test
     @ResourceLock(Resources.SYSTEM_OUT)
     @ResourceLock(Resources.SYSTEM_ERR)
@@ -200,6 +227,7 @@ class SolitaireTest {
         assertEquals(0, captured.size());
     }
 
+    /** Проверяет сохранение тупика после полного круга бесполезной колоды. */
     @Test
     void gameReportsDeadEndWhenStockHasNoUsefulCards() {
         Board board = emptyBoard();
@@ -213,6 +241,7 @@ class SolitaireTest {
         assertEquals(Status.DEAD_END, game.status());
     }
 
+    /** Проверяет доступность хода после переворота сброса. */
     @Test
     void playableCardBuriedInWastePreventsDeadEnd() {
         Board board = emptyBoard();
@@ -228,6 +257,7 @@ class SolitaireTest {
         assertEquals(1, game.homeSize(Card.Suit.HEARTS));
     }
 
+    /** Проверяет отказ при переносе туза в дом другой масти. */
     @Test
     void rejectsAceSentToWrongHome() {
         Board board = emptyBoard();
@@ -240,6 +270,7 @@ class SolitaireTest {
         assertEquals(0, game.homeSize(Card.Suit.CLUBS));
     }
 
+    /** Проверяет запрет переноса стопки с закрытым основанием. */
     @Test
     void rejectsClosedRowEvenWhenSelectedCardWouldFit() {
         Board board = emptyBoard();
@@ -253,6 +284,7 @@ class SolitaireTest {
         assertTrue(game.visibleCards(1).isEmpty());
     }
 
+    /** Проверяет порядок карт сброса после отмены переворота. */
     @Test
     void undoingRecycleRestoresWasteInOriginalOrder() {
         Board board = emptyBoard();
@@ -272,6 +304,7 @@ class SolitaireTest {
         assertEquals(bottom, game.wasteTop());
     }
 
+    /** Проверяет восстановление закрытой карты после отмены переноса. */
     @Test
     void undoingTransferHidesCardThatWasExposed() {
         Board board = emptyBoard();
@@ -290,6 +323,7 @@ class SolitaireTest {
         assertTrue(game.visibleCards(1).isEmpty());
     }
 
+    /** Проверяет отмену одного переноса из серии автосбора. */
     @Test
     void undoRevertsOnlyLastTransferFromAutoCollect() {
         Board board = emptyBoard();
@@ -304,6 +338,11 @@ class SolitaireTest {
         assertEquals(List.of(new Card(Card.Suit.CLUBS, 1)), game.visibleCards(1));
     }
 
+    /**
+     * Декодирует ход из выигрышной последовательности.
+     * @param token краткая запись команды
+     * @return команда для модели
+     */
     private static Move move(String token) {
         return switch (token.charAt(0)) {
             case 'd' -> Move.draw();
@@ -314,10 +353,17 @@ class SolitaireTest {
         };
     }
 
+    /**
+     * Читает цифру из записи тестового хода.
+     * @param token запись команды
+     * @param index позиция цифры
+     * @return числовое значение символа
+     */
     private static int digit(String token, int index) {
         return Character.digit(token.charAt(index), 10);
     }
 
+    /** {@return раздачу с очищенными столбцами и исходной колодой из 24 карт} */
     private static Board emptyBoard() {
         Board board = new Board(11);
         for (var column : board.columns) {

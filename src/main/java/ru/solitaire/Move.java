@@ -4,17 +4,34 @@ import java.util.Objects;
 
 /** Команда, содержащая параметры и способ выполнения одного хода. */
 public final class Move {
+    /** Действие над игровым полем с описанием результата. */
     @FunctionalInterface
     private interface Action {
+        /**
+         * Выполняет действие на заданном поле.
+         * @param board изменяемое поле
+         * @return запись для журнала
+         */
         String apply(Board board);
     }
 
+    /** Действие с параметрами, выбранными при создании команды. */
     private final Action action;
 
+    /**
+     * Сохраняет действие для последующего выполнения.
+     * @param action операция над полем
+     */
     private Move(Action action) {
         this.action = action;
     }
 
+    /**
+     * Применяет команду к переданной позиции.
+     * @param board изменяемое поле
+     * @return описание выполненного хода
+     * @throws InvalidMoveException при нарушении правил
+     */
     String apply(Board board) {
         return action.apply(board);
     }

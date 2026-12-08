@@ -31,12 +31,24 @@ public record Card(Suit suit, int rank) {
         /** Пики. */
         SPADES("♠", false);
 
+        /** Знак масти для вывода карт и домов. */
         private final String symbol;
+        /** Признак красной масти для правил чередования. */
         private final boolean red;
 
+        /**
+         * Задаёт обозначение и цвет масти.
+         * @param symbol знак масти
+         * @param red признак красной масти
+         */
         Suit(String symbol, boolean red) {
             this.symbol = symbol;
             this.red = red;
+        }
+
+        /** {@return печатный знак масти} */
+        String symbol() {
+            return symbol;
         }
 
         /** {@return красная ли масть} */

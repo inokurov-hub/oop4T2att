@@ -10,17 +10,33 @@ import java.util.List;
 
 /** Игровая модель «Косынки». */
 public final class Game {
+    /** Текущее положение карт. */
     private Board board;
+    /** Выполненные ходы с последним ходом на вершине. */
     private final Deque<Change> undo = new ArrayDeque<>();
+    /** Отменённые ходы в порядке возможного повтора. */
     private final Deque<Change> redo = new ArrayDeque<>();
+    /** Журнал ходов, отмен и повторов в хронологическом порядке. */
     private final List<String> events = new ArrayList<>();
 
+    /** Порядок автосбора по рангу, затем по масти. */
     private static final Comparator<HomeCandidate> HOME_ORDER = Comparator
             .comparingInt((HomeCandidate item) -> item.card().rank())
             .thenComparing(item -> item.card().suit());
 
+    /**
+     * Доступная для автосбора карта и её источник.
+     * @param from индекс столбца или -1 для сброса
+     * @param card верхняя карта источника
+     */
     private record HomeCandidate(int from, Card card) {}
 
+    /**
+     * Снимки поля, позволяющие отменить или повторить ход.
+     * @param before положение до хода
+     * @param after положение после хода
+     * @param description описание выполненного хода
+     */
     private record Change(Board before, Board after, String description) {}
 
     /**
@@ -31,6 +47,10 @@ public final class Game {
         board = new Board(seed);
     }
 
+    /**
+     * Начинает партию с независимой копией заданной позиции и пустой историей.
+     * @param initialBoard начальное положение карт
+     */
     Game(Board initialBoard) {
         board = new Board(initialBoard);
     }
@@ -126,12 +146,18 @@ public final class Game {
                 ? Status.IN_PROGRESS : Status.DEAD_END;
     }
 
+    /** {@return доступные переносы верхних карт столбцов и сброса в дома} */
     private Stream<HomeCandidate> homeCandidates() {
         return IntStream.range(-1, Board.COLUMNS).mapToObj(index -> new HomeCandidate(index,
                 index == -1 ? board.waste.peek() : board.columns.get(index).top()))
                 .filter(item -> item.card() != null && board.acceptsHome(item.card()));
     }
 
+    /**
+     * Проверяет карту, доступную после прокрутки колоды.
+     * @param card рассматриваемая карта
+     * @return можно ли перенести её в дом или столбец
+     */
     private boolean canUseFromStock(Card card) {
         return board.acceptsHome(card) || board.columns.stream().anyMatch(column -> Board.accepts(column, card));
     }
