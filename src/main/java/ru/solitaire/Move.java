@@ -18,11 +18,21 @@ public final class Move {
     /** Действие с параметрами, выбранными при создании команды. */
     private final Action action;
 
+    /** Запись для повторного выполнения, с нумерацией как в консоли. */
+    private final String command;
+
+    /** {@return команду с параметрами для журнала и подсказок} */
+    public String command() {
+        return command;
+    }
+
     /**
      * Сохраняет действие для последующего выполнения.
+     * @param command команда для журнала
      * @param action операция над полем
      */
-    private Move(Action action) {
+    private Move(String command, Action action) {
+        this.command = command;
         this.action = action;
     }
 
@@ -38,7 +48,7 @@ public final class Move {
 
     /** {@return команду взятия карты или переворота сброса} */
     public static Move draw() {
-        return new Move(Board::draw);
+        return new Move("d", Board::draw);
     }
 
     /**
@@ -49,7 +59,8 @@ public final class Move {
      * @return команда переноса
      */
     public static Move transfer(int from, int row, int to) {
-        return new Move(board -> board.transfer(from, row, to));
+        return new Move("m " + (from + 1) + " " + row + " " + (to + 1),
+                board -> board.transfer(from, row, to));
     }
 
     /**
@@ -58,7 +69,7 @@ public final class Move {
      * @return команда переноса
      */
     public static Move fromWaste(int to) {
-        return new Move(board -> board.fromWaste(to));
+        return new Move("w " + (to + 1), board -> board.fromWaste(to));
     }
 
     /**
@@ -69,6 +80,7 @@ public final class Move {
      */
     public static Move toHome(int from, Card.Suit suit) {
         Objects.requireNonNull(suit);
-        return new Move(board -> board.toHome(from, suit));
+        return new Move("f " + (from + 1) + " " + (suit.ordinal() + 1),
+                board -> board.toHome(from, suit));
     }
 }
