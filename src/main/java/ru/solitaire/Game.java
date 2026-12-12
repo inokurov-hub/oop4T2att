@@ -4,12 +4,16 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import java.util.List;
 
 /** Игровая модель «Косынки». */
 public final class Game {
+    /** Зерно раздачи. У искусственной тестовой позиции его нет. */
+    private final Long seed;
+    /** Успешные команды в порядке выполнения, включая отмены и повторы. */
+    private final List<String> commands = new ArrayList<>();
     /** Текущее положение карт. */
     private Board board;
     /** Выполненные ходы с последним ходом на вершине. */
@@ -44,6 +48,7 @@ public final class Game {
      * @param seed зерно генератора раздачи
      */
     public Game(long seed) {
+        this.seed = seed;
         board = new Board(seed);
     }
 
@@ -52,7 +57,49 @@ public final class Game {
      * @param initialBoard начальное положение карт
      */
     Game(Board initialBoard) {
+        seed = null;
         board = new Board(initialBoard);
+    }
+
+    /** {@return зерно исходной раздачи}
+     * @throws IllegalStateException для позиции, собранной вручную
+     */
+    public long seed() {
+        if (seed == null) throw new IllegalStateException("Нет исходной раздачи");
+        return seed;
+    }
+
+    /** {@return независимую копию поля для поиска и сохранения} */
+    Board copyBoard() {
+        return new Board(board);
+    }
+
+    /** {@return неизменяемый журнал команд для повтора партии} */
+    public List<String> commands() {
+        return List.copyOf(commands);
+    }
+
+    /**
+     * Заново выполняет журнал, восстанавливая в том числе оба стека истории.
+     * @param seed зерно исходной раздачи
+     * @param commands последовательность успешных команд
+     * @return восстановленная партия
+     * @throws IllegalArgumentException если команда не могла быть выполнена
+     */
+    public static Game replay(long seed, List<String> commands) {
+        Game game = new Game(seed);
+        for (String command : commands) {
+            switch (command) {
+                case "u" -> {
+                    if (!game.undo()) throw new IllegalArgumentException("Лишняя отмена");
+                }
+                case "r" -> {
+                    if (!game.redo()) throw new IllegalArgumentException("Лишний повтор");
+                }
+                default -> game.play(CommandParser.parse(command.split(" ", -1)));
+            }
+        }
+        return game;
     }
 
     /**
@@ -86,6 +133,7 @@ public final class Game {
         undo.push(new Change(board, next, description));
         redo.clear();
         board = next;
+        commands.add(move.command());
         events.add(description);
         return description;
     }
@@ -96,6 +144,7 @@ public final class Game {
         Change change = undo.pop();
         board = change.before();
         redo.push(change);
+        commands.add("u");
         events.add("Отмена: " + change.description());
         return true;
     }
@@ -106,6 +155,7 @@ public final class Game {
         Change change = redo.pop();
         board = change.after();
         undo.push(change);
+        commands.add("r");
         events.add("Повтор: " + change.description());
         return true;
     }
@@ -138,7 +188,7 @@ public final class Game {
      * @return состояние партии
      */
     public Status status() {
-        if (board.homes.stream().allMatch(home -> home.size() == 13)) {
+        if (board.won()) {
             return Status.WON;
         }
         return homeCandidates().findAny().isPresent() || board.hasTableauTransfer()

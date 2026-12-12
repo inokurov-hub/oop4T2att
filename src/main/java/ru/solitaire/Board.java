@@ -133,6 +133,11 @@ final class Board {
                 + (source == null ? "" : reveal(source));
     }
 
+    /** {@return собраны ли все четыре дома} */
+    boolean won() {
+        return homes.stream().allMatch(home -> home.size() == 13);
+    }
+
     /** {@return существует ли полезный перенос между столбцами, кроме перестановки целого столбца на пустое место} */
     boolean hasTableauTransfer() {
         for (Column source : columns) {
