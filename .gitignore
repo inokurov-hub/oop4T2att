@@ -9,3 +9,6 @@
 .settings/
 .DS_Store
 Thumbs.db
+/saves/
+/game.json
+/solitaire-*.tmp
