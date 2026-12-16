@@ -1,8 +1,11 @@
 package ru.solitaire;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Scanner;
+import java.util.concurrent.ExecutionException;
 
 /** Консольное приложение для игры в «Косынку». */
 public final class Main {
@@ -14,6 +17,12 @@ public final class Main {
             f ИЗ ДОМ                отправить карту в дом (0 — сброс)
             a                       автосбор
             u / r                   отмена / повтор
+            save ФАЙЛ               сохранить партию в JSON
+            load ФАЙЛ               восстановить партию из JSON
+            replay ФАЙЛ             повторить журнал, сверить поле и показать ход партии
+            solve ГЛУБИНА [ЛИМИТ]   найти решение, по умолчанию до 50000 позиций
+            stats N ГЛУБИНА [ЛИМИТ] проверить зерна от 1 до N, до 2000 позиций на партию
+            benchmark N ГЛУБИНА ПОТОКИ [ЛИМИТ]  сравнить два запуска, по умолчанию 2000 позиций
             h / q                   помощь / выход
             """;
 
@@ -48,7 +57,6 @@ public final class Main {
     static void run(Game game, long seed, Scanner input, PrintStream out) {
         out.println("Зерно: " + seed);
         out.print(HELP);
-        int displayedEvents = 0;
         while (true) {
             showBoard(game, out);
             out.print("> ");
@@ -56,34 +64,61 @@ public final class Main {
             String line = input.nextLine().strip();
             if (line.isEmpty()) continue;
             try {
-                String[] words = line.split("\\s+");
-                if (!handle(game, words, out)) return;
+                String[] parts = line.split("\\s+", 2);
+                if (parts[0].equals("save") || parts[0].equals("load") || parts[0].equals("replay")) {
+                    if (parts.length != 2) throw new IllegalArgumentException("Укажите имя файла");
+                    Path file = Path.of(parts[1]);
+                    if (parts[0].equals("save")) {
+                        GameStorage.save(game, file);
+                        out.println("Игра сохранена в " + file);
+                    } else {
+                        game = GameStorage.load(file);
+                        if (parts[0].equals("replay")) game.events().forEach(out::println);
+                        out.println("Партия восстановлена. Зерно: " + game.seed()
+                                + ", действий: " + game.commands().size());
+                    }
+                    continue;
+                }
+                int displayedEvents = game.events().size();
+                if (!handle(game, line.split("\\s+"), out)) return;
                 List<String> events = game.events();
                 events.subList(displayedEvents, events.size()).forEach(out::println);
-                displayedEvents = events.size();
-            } catch (IllegalArgumentException ex) {
+            } catch (IllegalArgumentException | IOException | ExecutionException ex) {
                 out.println("Ошибка: " + ex.getMessage());
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                out.println("Выполнение прервано.");
+                return;
             }
         }
     }
 
     /**
-     * Разбирает и выполняет одну команду консоли.
+     * Разбирает и выполняет команду, которая не заменяет текущую партию.
      * @param game текущая партия
      * @param words команда и аргументы
      * @param out поток сообщений
      * @return продолжать ли цикл ввода
+     * @throws InterruptedException при прерывании эксперимента
+     * @throws ExecutionException при ошибке в рабочем потоке
      */
-    private static boolean handle(Game game, String[] words, PrintStream out) {
+    private static boolean handle(Game game, String[] words, PrintStream out)
+            throws InterruptedException, ExecutionException {
         String command = words[0];
-        int arguments = switch (command) {
-            case "d", "a", "u", "r", "h", "q" -> 0;
-            case "w" -> 1;
-            case "f" -> 2;
-            case "m" -> 3;
-            default -> throw new IllegalArgumentException("Неизвестная команда. Введите h.");
+        int required = switch (command) {
+            case "a", "u", "r", "h", "q" -> 0;
+            case "solve" -> 1;
+            case "stats" -> 2;
+            case "benchmark" -> 3;
+            default -> -1;
         };
-        if (words.length != arguments + 1) {
+        if (required == -1) {
+            game.play(CommandParser.parse(words));
+            return true;
+        }
+        int arguments = words.length - 1;
+        boolean optionalLimit = required > 0 && arguments == required + 1;
+        if (arguments != required && !optionalLimit) {
             throw new IllegalArgumentException("Неверное число аргументов. Введите h.");
         }
         switch (command) {
@@ -98,47 +133,67 @@ public final class Main {
             case "r" -> {
                 if (!game.redo()) out.println("Повторять нечего.");
             }
-            default -> game.play(parseMove(words));
+            case "solve" -> {
+                int depth = CommandParser.number(words[1], 0, Solver.MAX_DEPTH);
+                int limit = optionalLimit ? CommandParser.number(words[2], 1, 200000) : 50000;
+                Solver.Result result = Solver.solve(game, depth, limit);
+                out.println("Проверено позиций: " + result.visited());
+                switch (result.outcome()) {
+                    case SOLVED -> {
+                        out.println("Решение найдено. Ходов: " + result.moves().size());
+                        result.moves().forEach(move -> out.println(move.command()));
+                    }
+                    case LIMIT -> out.println("Достигнут лимит. Решение пока не найдено.");
+                    case EXHAUSTED -> out.println("Варианты исчерпаны. Решения нет.");
+                }
+            }
+            case "stats", "benchmark" -> {
+                int games = CommandParser.number(words[1], 1, 100000);
+                int depth = CommandParser.number(words[2], 0, Solver.MAX_DEPTH);
+                int threads = command.equals("benchmark") ? CommandParser.number(words[3], 1, Simulation.MAX_THREADS) : 0;
+                int limit = optionalLimit ? CommandParser.number(words[arguments], 1, 50000) : 2000;
+                experiment(new Simulation(games, depth, limit), threads, out);
+            }
         }
         return true;
     }
 
     /**
-     * Создаёт команду хода из аргументов консоли.
-     * @param words проверенная по числу аргументов команда
-     * @return ход с внутренними индексами
+     * Сравнивает запуски на одних и тех же зернах.
+     * @param simulation параметры опыта
+     * @param threads число потоков или 0 для одного последовательного запуска
+     * @param out поток вывода
+     * @throws InterruptedException при прерывании эксперимента
+     * @throws ExecutionException при ошибке в рабочем потоке
      */
-    private static Move parseMove(String[] words) {
-        return switch (words[0]) {
-            case "d" -> Move.draw();
-            case "w" -> Move.fromWaste(number(words[1], 1, Board.COLUMNS) - 1);
-            case "f" -> Move.toHome(number(words[1], 0, Board.COLUMNS) - 1,
-                    Card.Suit.values()[number(words[2], 1, 4) - 1]);
-            case "m" -> Move.transfer(number(words[1], 1, Board.COLUMNS) - 1,
-                    number(words[2], 1, 52), number(words[3], 1, Board.COLUMNS) - 1);
-            default -> throw new AssertionError(words[0]);
-        };
+    private static void experiment(Simulation simulation, int threads, PrintStream out)
+            throws InterruptedException, ExecutionException {
+        out.println("Последовательный запуск");
+        Simulation.Result first = simulation.sequential();
+        printResult(first, out);
+        if (threads == 0) return;
+
+        out.println("Параллельный запуск, потоков: " + threads);
+        Simulation.Result second = simulation.parallel(threads);
+        printResult(second, out);
+        if (first.outcomes().equals(second.outcomes())) {
+            out.println("Результаты совпадают для каждого зерна.");
+            out.printf("Ускорение: %.2f раза%n", (double) first.nanos() / second.nanos());
+        } else {
+            out.println("Ошибка: результаты различаются.");
+        }
     }
 
     /**
-     * Разбирает целое число в заданном диапазоне.
-     * @param word введённый аргумент
-     * @param min нижняя граница включительно
-     * @param max верхняя граница включительно
-     * @return числовое значение
-     * @throws IllegalArgumentException при ошибке формата или выходе за границы
+     * Печатает долю найденных решений и причины остановки.
+     * @param result итоги одного запуска
+     * @param out поток вывода
      */
-    private static int number(String word, int min, int max) {
-        int value;
-        try {
-            value = Integer.parseInt(word);
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("Ожидалось целое число: " + word);
-        }
-        if (value < min || value > max) {
-            throw new IllegalArgumentException("Введите число от " + min + " до " + max);
-        }
-        return value;
+    private static void printResult(Simulation.Result result, PrintStream out) {
+        out.printf("Решено: %d из %d (%.2f%%). Исчерпаны варианты: %d. Лимит: %d. Время: %.3f с%n",
+                result.count(Solver.Outcome.SOLVED), result.outcomes().size(), result.percentage(),
+                result.count(Solver.Outcome.EXHAUSTED), result.count(Solver.Outcome.LIMIT),
+                result.nanos() / 1_000_000_000.0);
     }
 
     /**
