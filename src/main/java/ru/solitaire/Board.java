@@ -180,7 +180,7 @@ final class Board {
      * @param upper верхняя карта
      * @return образуют ли карты допустимую пару
      */
-    private static boolean follows(Card lower, Card upper) {
+    static boolean follows(Card lower, Card upper) {
         return lower.rank() == upper.rank() + 1 && lower.suit().isRed() != upper.suit().isRed();
     }
 
