@@ -76,7 +76,6 @@ public final class Solver {
         int total = 0;
         for (int attempt = 0; ; attempt++) {
             int left = limit - total;
-            // Оставляем бюджет на заключительный поиск со всеми видами переносов.
             boolean quick = attempt < MAX_TRIES && left >= 2 * QUICK_LIMIT;
             MoveGenerator generator = new MoveGenerator(attempt, quick);
             Solver solver = new Solver(quick ? QUICK_LIMIT : left, generator);
@@ -113,7 +112,6 @@ public final class Solver {
         }
         Position position = Position.of(board);
         if (seen.getOrDefault(position, -1) >= remaining) return false;
-        // Повтор уже изученного поля не расходует бюджет даже на его границе.
         if (visited >= limit) {
             cutOff = true;
             return false;
@@ -142,7 +140,6 @@ public final class Solver {
             option.move().apply(next);
             path.add(option.move());
             if (search(next, remaining - cost)) return true;
-            // Убираем весь вариант, включая взятия. Исходное поле осталось прежним.
             path.subList(path.size() - cost, path.size()).clear();
             if (cutOff && visited >= limit) return false;
         }

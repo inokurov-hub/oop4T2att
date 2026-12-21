@@ -65,7 +65,6 @@ public final class Simulation {
         Game game = new Game(seed);
         Solver.Result result = Solver.solve(game, depth, limit);
         if (result.outcome() == Solver.Outcome.SOLVED) {
-            // До включения в статистику проверяем весь путь обычными командами модели.
             result.moves().forEach(game::play);
             if (game.status() != Status.WON) {
                 throw new IllegalStateException("Ошибка решения для зерна " + seed);

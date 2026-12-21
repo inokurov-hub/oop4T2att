@@ -13,8 +13,7 @@ import java.util.List;
 /** Чтение и запись партии в JSON с проверкой журнала по снимку поля. */
 public final class GameStorage {
     /** Строгий формат JSON с отступами для чтения человеком. */
-    private static final Gson JSON = new GsonBuilder()
-            .setStrictness(Strictness.STRICT).setPrettyPrinting().create();
+    private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).setPrettyPrinting().create();
 
     /**
      * Данные одного сохранения. Объект Long позволяет обнаружить пропущенное зерно.
@@ -38,7 +37,6 @@ public final class GameStorage {
         if (path.toAbsolutePath().getParent() == null || Files.isDirectory(path)) {
             throw new IOException("Укажите файл вместо каталога");
         }
-        // Случайная опечатка в пути не должна уничтожить чужой файл.
         if (Files.exists(path) && Files.size(path) > 0) {
             try {
                 load(path);
@@ -68,7 +66,6 @@ public final class GameStorage {
         try {
             save = JSON.fromJson(contents, Save.class);
         } catch (RuntimeException ex) {
-            // Gson также оборачивает ошибки конструктора Card при неверной масти или ранге.
             throw new IOException("Повреждён JSON или карта", ex);
         }
         try {

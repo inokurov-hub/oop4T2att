@@ -50,17 +50,16 @@ final class MoveGenerator {
             if (card == null || !board.acceptsHome(card)) continue;
             Option home = new Option(0, Move.toHome(from, card.suit()));
             if (safeHome(board, card)) return List.of(home);
-            if (from >= 0) homes.add(home); // Сброс рассмотрим вместе с колодой.
+            if (from >= 0) homes.add(home);
         }
 
         addTransfers(board, options, later);
         if (!delayHome) options.addAll(homes);
 
-        // Один круг. Уже видимую карту сброса можно сыграть без взятия.
         if (waste != null) addCard(board, waste, 0, options, later);
         int draws = 0;
         for (Card card : board.stock) addCard(board, card, ++draws, options, later);
-        draws++; // Отдельная команда d переворачивает сброс.
+        draws++;
         var bottomFirst = board.waste.descendingIterator();
         while (bottomFirst.hasNext()) {
             Card card = bottomFirst.next();
