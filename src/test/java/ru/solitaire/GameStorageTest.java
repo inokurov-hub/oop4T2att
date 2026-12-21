@@ -103,7 +103,7 @@ class GameStorageTest {
     @Test
     void rejectsBrokenJson() throws IOException {
         Path path = folder.resolve("bad.json");
-        for (String invalid : List.of("{", "null", "{}", "[]", "{\"version\": 2}")) {
+        for (String invalid : List.of("{", "null", "{}", "[]", "{\"seed\": 11}")) {
             Files.writeString(path, invalid);
             assertThrows(IOException.class, () -> GameStorage.load(path));
         }
@@ -204,5 +204,28 @@ class GameStorageTest {
         GameStorage.save(game, path);
         Files.writeString(path, Files.readString(path).replace("\"d\"", "\"u\""));
         assertThrows(IOException.class, () -> GameStorage.load(path));
+    }
+
+    /** Новые сохранения содержат только зерно, журнал и снимок поля. */
+    @Test
+    void savesOnlyGameData() throws IOException {
+        Path path = folder.resolve("game.json");
+        GameStorage.save(new Game(11), path);
+        var json = com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject();
+        assertEquals(java.util.Set.of("seed", "commands", "position"), json.keySet());
+    }
+
+    /** Старые файлы с дополнительным полем загружаются вместе с историей. */
+    @Test
+    void loadsPreviousFormat() throws IOException {
+        Path path = folder.resolve("old.json");
+        Game game = Game.replay(11, List.of("d", "u"));
+        GameStorage.save(game, path);
+        String data = Files.readString(path);
+        Files.writeString(path, "{\"version\": 1," + data.substring(1));
+        Game loaded = GameStorage.load(path);
+        assertEquals(game.commands(), loaded.commands());
+        assertTrue(loaded.redo());
+        assertEquals(23, loaded.stockSize());
     }
 }

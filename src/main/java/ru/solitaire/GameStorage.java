@@ -17,12 +17,11 @@ public final class GameStorage {
 
     /**
      * Данные одного сохранения. Объект Long позволяет обнаружить пропущенное зерно.
-     * @param version версия формата
      * @param seed зерно раздачи
      * @param commands последовательность действий
      * @param position ожидаемая позиция после последней команды
      */
-    private record Save(int version, Long seed, List<String> commands, Position position) {}
+    private record Save(Long seed, List<String> commands, Position position) {}
 
     /** Все операции статические. */
     private GameStorage() {}
@@ -44,7 +43,7 @@ public final class GameStorage {
                 throw new IOException("Файл не является сохранением. Укажите другое имя.", ex);
             }
         }
-        Save save = new Save(1, game.seed(), game.commands(), Position.of(game.copyBoard()));
+        Save save = new Save(game.seed(), game.commands(), Position.of(game.copyBoard()));
         Path temporary = Files.createTempFile(path.toAbsolutePath().getParent(), "solitaire-", ".tmp");
         try {
             Files.writeString(temporary, JSON.toJson(save));
@@ -69,9 +68,9 @@ public final class GameStorage {
             throw new IOException("Повреждён JSON или карта", ex);
         }
         try {
-            if (save == null || save.version() != 1 || save.seed() == null
+            if (save == null || save.seed() == null
                     || save.commands() == null || save.commands().contains(null)) {
-                throw new IOException("Неверная версия или неполные данные партии");
+                throw new IOException("Неполные данные партии");
             }
             Game game = Game.replay(save.seed(), save.commands());
             if (!Position.of(game.copyBoard()).equals(save.position())) {
